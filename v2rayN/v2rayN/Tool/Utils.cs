@@ -794,11 +794,10 @@ namespace v2rayN
 
         public static void SetSecurityProtocol(bool enableSecurityProtocolTls13)
         {
+            // .NET Framework 4.0 has no named TLS 1.2 enum member.
+            // Add TLS 1.2 only when explicitly enabled; do not force it on
+            // systems such as Windows XP whose Schannel may not support it.
             if (enableSecurityProtocolTls13)
-            {
-                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            }
-            else
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             }

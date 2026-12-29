@@ -15,6 +15,7 @@ namespace v2rayN.Base
     public class HttpClientHelper
     {
         private static HttpClientHelper httpClientHelper = null;
+        private static readonly object syncRoot = new object();
         private HttpClient httpClient;
 
         /// <summary>
@@ -26,16 +27,15 @@ namespace v2rayN.Base
         /// <returns></returns>
         public static HttpClientHelper GetInstance()
         {
-            if (httpClientHelper != null)
+            lock (syncRoot)
             {
-                return httpClientHelper;
-            }
-            else
-            {
-                HttpClientHelper httpClientHelper = new HttpClientHelper();
-
-                HttpClientHandler handler = new HttpClientHandler() { UseCookies = false };
-                httpClientHelper.httpClient = new HttpClient(handler);
+                if (httpClientHelper == null)
+                {
+                    HttpClientHelper instance = new HttpClientHelper();
+                    HttpClientHandler handler = new HttpClientHandler() { UseCookies = false };
+                    instance.httpClient = new HttpClient(handler);
+                    httpClientHelper = instance;
+                }
                 return httpClientHelper;
             }
         }

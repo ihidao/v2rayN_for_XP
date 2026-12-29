@@ -207,8 +207,10 @@ namespace v2rayN.Handler
                     }
 
                     var downloadHandle = new DownloadHandle();
+                    bool downloadError = false;
                     downloadHandle.Error += (sender2, args) =>
                     {
+                        downloadError = true;
                         _updateFunc(false, $"{hashCode}{args.GetException().Message}");
                     };
 
@@ -216,12 +218,19 @@ namespace v2rayN.Handler
                     var result = await downloadHandle.DownloadStringAsync(url, blProxy, userAgent);
                     if (blProxy && Utils.IsNullOrEmpty(result))
                     {
+                        // The proxy attempt failed; classify the direct retry independently.
+                        downloadError = false;
                         result = await downloadHandle.DownloadStringAsync(url, false, userAgent);
                     }
 
                     if (Utils.IsNullOrEmpty(result))
                     {
-                        _updateFunc(false, $"{hashCode}{ResUI.MsgSubscriptionDecodingFailed}");
+                        // Transport errors are already reported through the Error event.
+                        // Only report invalid content when the request itself did not fail.
+                        if (!downloadError)
+                        {
+                            _updateFunc(false, $"{hashCode}{ResUI.MsgSubscriptionDecodingFailed}");
+                        }
                     }
                     else
                     {

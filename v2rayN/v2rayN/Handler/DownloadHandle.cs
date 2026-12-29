@@ -109,10 +109,15 @@ namespace v2rayN.Handler
                 Utils.SetSecurityProtocol(LazyConfig.Instance.GetConfig().enableSecurityProtocolTls13);
                 UpdateCompleted?.Invoke(this, new ResultEventArgs(false, ResUI.Downloading));
 
-                var client = new HttpClient(new WebRequestHandler()
+                var webProxy = GetWebProxy(blProxy);
+                var handler = new WebRequestHandler()
                 {
-                    Proxy = GetWebProxy(blProxy)
-                });
+                    // When retrying without the local proxy, disable the system proxy too.
+                    // Proxy = null alone may still allow HttpClientHandler to use the system proxy.
+                    UseProxy = blProxy && webProxy != null,
+                    Proxy = webProxy
+                };
+                var client = new HttpClient(handler);
 
                 var progress = new Progress<double>();
                 progress.ProgressChanged += (sender, value) =>

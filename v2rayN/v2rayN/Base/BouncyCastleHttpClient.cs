@@ -506,7 +506,8 @@ namespace v2rayN.Base
                     if (!MatchesHost(_host, dnsName))
                         throw new IOException("The HTTPS certificate does not match host: " + _host);
 
-                    using (X509Chain chain = new X509Chain())
+                    X509Chain chain = new X509Chain();
+                    try
                     {
                         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
                         chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
@@ -525,11 +526,15 @@ namespace v2rayN.Base
                             throw new IOException("HTTPS certificate chain validation failed: " + errors);
                         }
                     }
+                    finally
+                    {
+                        chain.Reset();
+                    }
                 }
                 finally
                 {
                     foreach (X509Certificate2 certificate in parsed)
-                        certificate.Dispose();
+                        certificate.Reset();
                 }
             }
 

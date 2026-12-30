@@ -517,13 +517,20 @@ namespace v2rayN.Base
 
                         if (!chain.Build(leaf))
                         {
-                            StringBuilder errors = new StringBuilder();
-                            foreach (X509ChainStatus status in chain.ChainStatus)
+                            // Older Windows versions can report NotSignatureValid for
+                            // signatures that BouncyCastle supports. Retry only this one
+                            // failure with BouncyCastle, while still requiring a trusted
+                            // Windows root and a valid signature at every chain link.
+                            if (!ValidateChainWithBouncyCastle(chain))
                             {
-                                if (errors.Length > 0) errors.Append("; ");
-                                errors.Append(status.Status.ToString());
+                                StringBuilder errors = new StringBuilder();
+                                foreach (X509ChainStatus status in chain.ChainStatus)
+                                {
+                                    if (errors.Length > 0) errors.Append("; ");
+                                    errors.Append(status.Status.ToString());
+                                }
+                                throw new IOException("HTTPS certificate chain validation failed: " + errors);
                             }
-                            throw new IOException("HTTPS certificate chain validation failed: " + errors);
                         }
                     }
                     finally
@@ -536,6 +543,85 @@ namespace v2rayN.Base
                     foreach (X509Certificate2 certificate in parsed)
                         certificate.Reset();
                 }
+            }
+
+            private static bool ValidateChainWithBouncyCastle(X509Chain chain)
+            {
+                if (chain == null || chain.ChainElements == null || chain.ChainElements.Count == 0)
+                    return false;
+
+                // Do not override expiry, name, usage, revocation, or trust errors.
+                X509ChainStatus[] statuses = chain.ChainStatus;
+                if (statuses == null || statuses.Length == 0)
+                    return false;
+                foreach (X509ChainStatus status in statuses)
+                {
+                    if ((status.Status & ~X509ChainStatusFlags.NotSignatureValid) != 0 ||
+                        (status.Status & X509ChainStatusFlags.NotSignatureValid) == 0)
+                        return false;
+                }
+
+                int count = chain.ChainElements.Count;
+                Org.BouncyCastle.X509.X509Certificate[] bcCertificates =
+                    new Org.BouncyCastle.X509.X509Certificate[count];
+                Org.BouncyCastle.X509.X509CertificateParser parser =
+                    new Org.BouncyCastle.X509.X509CertificateParser();
+
+                try
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        byte[] raw = chain.ChainElements[i].Certificate.RawData;
+                        bcCertificates[i] = parser.ReadCertificate(raw);
+                        if (bcCertificates[i] == null)
+                            return false;
+                    }
+
+                    // Verify each certificate with the public key of its issuer.
+                    // The final element is the trust anchor and is not self-verified.
+                    for (int i = 0; i < count - 1; i++)
+                    {
+                        if (!bcCertificates[i].IssuerDN.Equivalent(bcCertificates[i + 1].SubjectDN))
+                            return false;
+                        bcCertificates[i].Verify(bcCertificates[i + 1].GetPublicKey());
+                    }
+
+                    // A cryptographically valid chain is not sufficient by itself:
+                    // its final certificate must already be trusted by Windows.
+                    X509Certificate2 root = chain.ChainElements[count - 1].Certificate;
+                    return IsTrustedRoot(root, StoreName.Root, StoreLocation.CurrentUser) ||
+                        IsTrustedRoot(root, StoreName.Root, StoreLocation.LocalMachine);
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+
+            private static bool IsTrustedRoot(X509Certificate2 certificate, StoreName storeName,
+                StoreLocation storeLocation)
+            {
+                X509Store store = new X509Store(storeName, storeLocation);
+                try
+                {
+                    store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+                    foreach (X509Certificate2 trusted in store.Certificates)
+                    {
+                        if (String.Equals(trusted.Thumbprint, certificate.Thumbprint,
+                            StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+                catch
+                {
+                    // An inaccessible store cannot establish trust.
+                }
+                finally
+                {
+                    try { store.Close(); }
+                    catch { }
+                }
+                return false;
             }
 
             private static bool MatchesHost(string host, string certificateName)

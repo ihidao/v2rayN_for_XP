@@ -176,79 +176,19 @@ namespace v2rayN.Handler
         /// <param name="url"></param>
         public async Task<string> DownloadStringAsync(string url, bool blProxy, string userAgent)
         {
-            WebClientEx client = null;
             try
             {
-                // Keep the subscription transport compatible with the 4.20 XP build.
-                // That build uses WebClient/WebRequest rather than HttpClient.
-                try
-                {
-                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
-                }
-                catch
-                {
-                    try
-                    {
-                        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls; // TLS 1.0 fallback for older Schannel
-                    }
-                    catch
-                    {
-                        // Retain the runtime default if this OS rejects explicit protocol settings.
-                    }
-                }
+                // Use the same BouncyCastle TLS transport on XP and Windows 7.
+                // This avoids depending on the operating system's Schannel TLS support.
                 ServicePointManager.DefaultConnectionLimit = 256;
-
-                client = new WebClientEx(30000);
-                WebProxy webProxy = GetWebProxy(blProxy);
-                if (blProxy && webProxy != null)
-                {
-                    client.Proxy = webProxy;
-                }
-
-                if (!Utils.IsNullOrEmpty(userAgent))
-                {
-                    client.Headers[HttpRequestHeader.UserAgent] = userAgent;
-                }
-
-                Uri uri = new Uri(url);
-                if (!Utils.IsNullOrEmpty(uri.UserInfo))
-                {
-                    string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes(uri.UserInfo));
-                    client.Headers[HttpRequestHeader.Authorization] = "Basic " + credentials;
-                }
-
-                var completion = new TaskCompletionSource<string>();
-                client.DownloadStringCompleted += (sender, args) =>
-                {
-                    try
-                    {
-                        if (args.Cancelled)
-                        {
-                            completion.TrySetCanceled();
-                        }
-                        else if (args.Error != null)
-                        {
-                            completion.TrySetException(args.Error);
-                        }
-                        else
-                        {
-                            completion.TrySetResult(args.Result);
-                        }
-                    }
-                    finally
-                    {
-                        client.Dispose();
-                    }
-                };
-
-                client.DownloadStringAsync(uri);
-                return await completion.Task;
+                return await BouncyCastleHttpClient.DownloadStringAsync(
+                    url,
+                    GetWebProxy(blProxy),
+                    userAgent,
+                    30000);
             }
             catch (Exception ex)
             {
-                if (client != null)
-                    client.Dispose();
-
                 Utils.SaveLog(ex.Message, ex);
                 Error?.Invoke(this, new ErrorEventArgs(ex));
                 return null;

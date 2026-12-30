@@ -489,4 +489,13 @@
   <data name="RoutingGlobal" xml:space="preserve">
     <value>Global</value>
   </data>
+  <data name="MsgSubscriptionConnectionClosed" xml:space="preserve">
+    <value>The remote server closed the connection. Please retry or check the subscription server.</value>
+  </data>
+  <data name="MsgSubscriptionCertificateError" xml:space="preserve">
+    <value>HTTPS certificate validation failed. Check the server certificate and system trusted root certificates.</value>
+  </data>
+  <data name="MsgSubscriptionDownloadFailed" xml:space="preserve">
+    <value>Subscription download failed due to a network or server error.</value>
+  </data>
 </root>

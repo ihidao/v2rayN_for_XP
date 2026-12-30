@@ -489,4 +489,13 @@
   <data name="RoutingGlobal" xml:space="preserve">
     <value>全局(Global)</value>
   </data>
+  <data name="MsgSubscriptionConnectionClosed" xml:space="preserve">
+    <value>远程服务器关闭了连接。请重试，或检查订阅服务器状态。</value>
+  </data>
+  <data name="MsgSubscriptionCertificateError" xml:space="preserve">
+    <value>HTTPS 证书验证失败。请检查服务器证书及系统受信任的根证书。</value>
+  </data>
+  <data name="MsgSubscriptionDownloadFailed" xml:space="preserve">
+    <value>订阅下载失败，请检查网络连接或服务器状态。</value>
+  </data>
 </root>

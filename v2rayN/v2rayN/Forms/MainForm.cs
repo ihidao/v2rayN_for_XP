@@ -560,7 +560,7 @@ namespace v2rayN.Forms
                 activeSpeedtest = null;
             }
 
-            await loadV2raySemaphore.WaitAsync();
+            await Task.Factory.StartNew(() => loadV2raySemaphore.Wait());
             try
             {
             BeginInvoke(new Action(() =>

@@ -176,43 +176,83 @@ namespace v2rayN.Handler
         /// <param name="url"></param>
         public async Task<string> DownloadStringAsync(string url, bool blProxy, string userAgent)
         {
+            WebClientEx client = null;
             try
             {
-                Utils.SetSecurityProtocol(LazyConfig.Instance.GetConfig().enableSecurityProtocolTls13);
-                var client = new HttpClient(new WebRequestHandler()
+                // Keep the subscription transport compatible with the 4.20 XP build.
+                // That build uses WebClient/WebRequest rather than HttpClient.
+                try
                 {
-                    Proxy = GetWebProxy(blProxy)
-                });
-
-                if (Utils.IsNullOrEmpty(userAgent))
-                {
-                    userAgent = $"{Utils.GetVersion(false)}";
+                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
                 }
-                client.DefaultRequestHeaders.UserAgent.TryParseAdd(userAgent);
+                catch
+                {
+                    try
+                    {
+                        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls; // TLS 1.0 fallback for older Schannel
+                    }
+                    catch
+                    {
+                        // Retain the runtime default if this OS rejects explicit protocol settings.
+                    }
+                }
+                ServicePointManager.DefaultConnectionLimit = 256;
+
+                client = new WebClientEx(30000);
+                WebProxy webProxy = GetWebProxy(blProxy);
+                if (blProxy && webProxy != null)
+                {
+                    client.Proxy = webProxy;
+                }
+
+                if (!Utils.IsNullOrEmpty(userAgent))
+                {
+                    client.Headers[HttpRequestHeader.UserAgent] = userAgent;
+                }
 
                 Uri uri = new Uri(url);
-                //Authorization Header
                 if (!Utils.IsNullOrEmpty(uri.UserInfo))
                 {
-                    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Utils.Base64Encode(uri.UserInfo));
+                    string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes(uri.UserInfo));
+                    client.Headers[HttpRequestHeader.Authorization] = "Basic " + credentials;
                 }
 
-                var cts = new CancellationTokenSource();
-                cts.CancelAfter(1000 * 30);
+                var completion = new TaskCompletionSource<string>();
+                client.DownloadStringCompleted += (sender, args) =>
+                {
+                    try
+                    {
+                        if (args.Cancelled)
+                        {
+                            completion.TrySetCanceled();
+                        }
+                        else if (args.Error != null)
+                        {
+                            completion.TrySetException(args.Error);
+                        }
+                        else
+                        {
+                            completion.TrySetResult(args.Result);
+                        }
+                    }
+                    finally
+                    {
+                        client.Dispose();
+                    }
+                };
 
-                var result = await HttpClientHelper.GetInstance().GetAsync(client, url, cts.Token);
-                return result;
+                client.DownloadStringAsync(uri);
+                return await completion.Task;
             }
             catch (Exception ex)
             {
+                if (client != null)
+                    client.Dispose();
+
                 Utils.SaveLog(ex.Message, ex);
                 Error?.Invoke(this, new ErrorEventArgs(ex));
-                if (ex.InnerException != null)
-                {
-                    Error?.Invoke(this, new ErrorEventArgs(ex.InnerException));
-                }
+                return null;
             }
-            return null;
         }
 
         public int RunAvailabilityCheck(WebProxy webProxy)

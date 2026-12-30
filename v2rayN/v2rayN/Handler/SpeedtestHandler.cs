@@ -17,6 +17,49 @@ namespace v2rayN.Handler
         private V2rayHandler _v2rayHandler;
         private List<ServerTestItem> _selecteds;
         Action<string, string> _updateFunc;
+        private readonly object _processLock = new object();
+        private bool _cancelRequested;
+        private int _activePid = -1;
+
+        public void Cancel()
+        {
+            int pid = -1;
+            lock (_processLock)
+            {
+                _cancelRequested = true;
+                pid = _activePid;
+                _activePid = -1;
+            }
+            if (pid > 0)
+            {
+                _v2rayHandler.V2rayStopPid(pid);
+            }
+        }
+
+        private int StartTestCore()
+        {
+            lock (_processLock)
+            {
+                if (_cancelRequested) return -1;
+                int pid = _v2rayHandler.LoadV2rayConfigString(_config, _selecteds);
+                if (pid > 0) _activePid = pid;
+                return pid;
+            }
+        }
+
+        private void StopTestCore(int pid)
+        {
+            bool shouldStop = false;
+            lock (_processLock)
+            {
+                if (_activePid == pid)
+                {
+                    _activePid = -1;
+                    shouldStop = true;
+                }
+            }
+            if (shouldStop && pid > 0) _v2rayHandler.V2rayStopPid(pid);
+        }
 
         public SpeedtestHandler(Config config)
         {
@@ -112,7 +155,7 @@ namespace v2rayN.Handler
             {
                 string msg = string.Empty;
 
-                pid = _v2rayHandler.LoadV2rayConfigString(_config, _selecteds);
+                pid = StartTestCore();
                 if (pid < 0)
                 {
                     _updateFunc(_selecteds[0].indexId, ResUI.OperationFailed);
@@ -159,7 +202,7 @@ namespace v2rayN.Handler
             }
             finally
             {
-                if (pid > 0) _v2rayHandler.V2rayStopPid(pid);
+                StopTestCore(pid);
             }
         }
 
@@ -168,7 +211,7 @@ namespace v2rayN.Handler
             string testIndexId = string.Empty;
             int pid = -1;
 
-            pid = _v2rayHandler.LoadV2rayConfigString(_config, _selecteds);
+            pid = StartTestCore();
             if (pid < 0)
             {
                 _updateFunc(_selecteds[0].indexId, ResUI.OperationFailed);
@@ -188,8 +231,11 @@ namespace v2rayN.Handler
             };
 
             var timeout = 8;
+            try
+            {
             foreach (var it in _selecteds)
             {
+                if (_cancelRequested) break;
                 if (!it.allowTest)
                 {
                     continue;
@@ -204,8 +250,11 @@ namespace v2rayN.Handler
                 WebProxy webProxy = new WebProxy(Global.Loopback, it.port);
                 await downloadHandle2.DownloadDataAsync(url, webProxy, timeout);
             }
-
-            if (pid > 0) _v2rayHandler.V2rayStopPid(pid);
+            }
+            finally
+            {
+                StopTestCore(pid);
+            }
         }
 
 

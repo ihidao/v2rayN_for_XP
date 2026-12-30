@@ -18,7 +18,7 @@ namespace v2rayN.Handler
         private List<ServerTestItem> _selecteds;
         Action<string, string> _updateFunc;
         private readonly object _processLock = new object();
-        private bool _cancelRequested;
+        private volatile bool _cancelRequested;
         private int _activePid = -1;
 
         public void Cancel()

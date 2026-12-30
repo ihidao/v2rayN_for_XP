@@ -408,10 +408,80 @@ namespace v2rayN.Base
 
             public override TlsAuthentication GetAuthentication()
             {
-                return new ServerOnlyTlsAuthentication
+                return new SubscriptionTlsAuthentication(_host);
+            }
+        }
+
+        private sealed class SubscriptionTlsAuthentication : ServerOnlyTlsAuthentication
+        {
+            private readonly string _host;
+
+            public SubscriptionTlsAuthentication(string host)
+            {
+                _host = host;
+            }
+
+            public override void NotifyServerCertificate(TlsServerCertificate serverCertificate)
+            {
+                TlsCertificate[] certificates = serverCertificate.Certificate.GetCertificateList();
+                if (certificates == null || certificates.Length == 0)
+                    throw new IOException("The HTTPS server did not provide a certificate.");
+
+                List<X509Certificate2> parsed = new List<X509Certificate2>();
+                try
                 {
-                    NotifyServerCertificate = delegate { }
-                };
+                    for (int i = 0; i < certificates.Length; i++)
+                        parsed.Add(new X509Certificate2(certificates[i].GetEncoded()));
+
+                    X509Certificate2 leaf = parsed[0];
+                    string dnsName = leaf.GetNameInfo(X509NameType.DnsName, false);
+                    if (!MatchesHost(_host, dnsName))
+                        throw new IOException("The HTTPS certificate does not match host: " + _host);
+
+                    using (X509Chain chain = new X509Chain())
+                    {
+                        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+                        chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
+                        chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
+                        for (int i = 1; i < parsed.Count; i++)
+                            chain.ChainPolicy.ExtraStore.Add(parsed[i]);
+
+                        if (!chain.Build(leaf))
+                        {
+                            StringBuilder errors = new StringBuilder();
+                            foreach (X509ChainStatus status in chain.ChainStatus)
+                            {
+                                if (errors.Length > 0) errors.Append("; ");
+                                errors.Append(status.Status.ToString());
+                            }
+                            throw new IOException("HTTPS certificate chain validation failed: " + errors);
+                        }
+                    }
+                }
+                finally
+                {
+                    foreach (X509Certificate2 certificate in parsed)
+                        certificate.Dispose();
+                }
+            }
+
+            private static bool MatchesHost(string host, string certificateName)
+            {
+                if (String.IsNullOrEmpty(host) || String.IsNullOrEmpty(certificateName))
+                    return false;
+
+                host = host.TrimEnd('.').ToLowerInvariant();
+                certificateName = certificateName.TrimEnd('.').ToLowerInvariant();
+                if (String.Equals(host, certificateName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                if (certificateName.StartsWith("*.", StringComparison.Ordinal))
+                {
+                    string suffix = certificateName.Substring(1);
+                    return host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) &&
+                        host.IndexOf('.') == host.Length - suffix.Length;
+                }
+                return false;
             }
         }
     }

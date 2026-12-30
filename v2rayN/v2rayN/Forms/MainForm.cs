@@ -19,6 +19,8 @@ namespace v2rayN.Forms
         private V2rayHandler v2rayHandler;
         private List<VmessItem> lstSelecteds = new List<VmessItem>();
         private StatisticsHandler statistics;
+        private SpeedtestHandler activeSpeedtest;
+        private readonly System.Threading.SemaphoreSlim loadV2raySemaphore = new System.Threading.SemaphoreSlim(1, 1);
         private List<VmessItem> lstVmess;
         private string _groupId = string.Empty;
         private string serverFilter = string.Empty;
@@ -550,6 +552,17 @@ namespace v2rayN.Forms
         /// </summary>
         async Task LoadV2ray()
         {
+            // Stop any speed-test core before changing the main core.
+            SpeedtestHandler runningSpeedtest = activeSpeedtest;
+            if (runningSpeedtest != null)
+            {
+                runningSpeedtest.Cancel();
+                activeSpeedtest = null;
+            }
+
+            await Task.Factory.StartNew(() => loadV2raySemaphore.Wait());
+            try
+            {
             BeginInvoke(new Action(() =>
             {
                 tsbReload.Enabled = false;
@@ -605,6 +618,11 @@ namespace v2rayN.Forms
             {
                 tsbReload.Enabled = true;
             }));
+            }
+            finally
+            {
+                loadV2raySemaphore.Release();
+            }
         }
 
         /// <summary>
@@ -842,8 +860,12 @@ namespace v2rayN.Forms
         private void Speedtest(ESpeedActionType actionType)
         {
             if (GetLvSelectedIndex() < 0) return;
+            if (activeSpeedtest != null)
+            {
+                activeSpeedtest.Cancel();
+            }
             ClearTestResult();
-            SpeedtestHandler statistics = new SpeedtestHandler(config, v2rayHandler, lstSelecteds, actionType, UpdateSpeedtestHandler);
+            activeSpeedtest = new SpeedtestHandler(config, v2rayHandler, lstSelecteds, actionType, UpdateSpeedtestHandler);
         }
         private void menuSortServerResult_Click(object sender, EventArgs e)
         {

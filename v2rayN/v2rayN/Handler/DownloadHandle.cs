@@ -178,41 +178,21 @@ namespace v2rayN.Handler
         {
             try
             {
-                Utils.SetSecurityProtocol(LazyConfig.Instance.GetConfig().enableSecurityProtocolTls13);
-                var client = new HttpClient(new WebRequestHandler()
-                {
-                    Proxy = GetWebProxy(blProxy)
-                });
-
-                if (Utils.IsNullOrEmpty(userAgent))
-                {
-                    userAgent = $"{Utils.GetVersion(false)}";
-                }
-                client.DefaultRequestHeaders.UserAgent.TryParseAdd(userAgent);
-
-                Uri uri = new Uri(url);
-                //Authorization Header
-                if (!Utils.IsNullOrEmpty(uri.UserInfo))
-                {
-                    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Utils.Base64Encode(uri.UserInfo));
-                }
-
-                var cts = new CancellationTokenSource();
-                cts.CancelAfter(1000 * 30);
-
-                var result = await HttpClientHelper.GetInstance().GetAsync(client, url, cts.Token);
-                return result;
+                // Use the same BouncyCastle TLS transport on XP and Windows 7.
+                // This avoids depending on the operating system's Schannel TLS support.
+                ServicePointManager.DefaultConnectionLimit = 256;
+                return await BouncyCastleHttpClient.DownloadStringAsync(
+                    url,
+                    GetWebProxy(blProxy),
+                    userAgent,
+                    30000);
             }
             catch (Exception ex)
             {
                 Utils.SaveLog(ex.Message, ex);
                 Error?.Invoke(this, new ErrorEventArgs(ex));
-                if (ex.InnerException != null)
-                {
-                    Error?.Invoke(this, new ErrorEventArgs(ex.InnerException));
-                }
+                return null;
             }
-            return null;
         }
 
         public int RunAvailabilityCheck(WebProxy webProxy)

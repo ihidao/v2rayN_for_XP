@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -211,7 +212,7 @@ namespace v2rayN.Handler
                     downloadHandle.Error += (sender2, args) =>
                     {
                         downloadError = true;
-                        _updateFunc(false, $"{hashCode}{args.GetException().Message}");
+                        _updateFunc(false, $"{hashCode}{GetSubscriptionDownloadError(args.GetException())}");
                     };
 
                     _updateFunc(false, $"{hashCode}{ResUI.MsgStartGettingSubscriptions}");
@@ -321,6 +322,42 @@ namespace v2rayN.Handler
         }
 
         #region private
+
+        private static string GetSubscriptionDownloadError(Exception exception)
+        {
+            Exception current = exception;
+            while (current != null)
+            {
+                SocketException socketException = current as SocketException;
+                if (socketException != null &&
+                    (socketException.SocketErrorCode == SocketError.ConnectionReset ||
+                     socketException.SocketErrorCode == SocketError.ConnectionAborted ||
+                     socketException.SocketErrorCode == SocketError.Shutdown))
+                {
+                    return ResUI.ResourceManager.GetString("MsgSubscriptionConnectionClosed", ResUI.Culture);
+                }
+
+                string message = current.Message ?? string.Empty;
+                if (message.IndexOf("NotSignatureValid", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    message.IndexOf("certificate", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    message.IndexOf("证书", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return ResUI.ResourceManager.GetString("MsgSubscriptionCertificateError", ResUI.Culture);
+                }
+
+                if (message.IndexOf("Unable to read data from the transport connection", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    message.IndexOf("forcibly closed", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    message.IndexOf("远程主机强迫关闭", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    message.IndexOf("远程主机关闭", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return ResUI.ResourceManager.GetString("MsgSubscriptionConnectionClosed", ResUI.Culture);
+                }
+
+                current = current.InnerException;
+            }
+
+            return ResUI.ResourceManager.GetString("MsgSubscriptionDownloadFailed", ResUI.Culture);
+        }
 
         private async void CheckUpdateAsync(ECoreType type, bool preRelease)
         {

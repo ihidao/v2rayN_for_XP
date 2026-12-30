@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Tls;
@@ -31,7 +32,9 @@ namespace v2rayN.Base
         {
             return Task.Factory.StartNew(
                 () => DownloadString(address, proxy, userAgent, timeout > 0 ? timeout : DefaultTimeout),
-                TaskCreationOptions.None);
+                CancellationToken.None,
+                TaskCreationOptions.None,
+                TaskScheduler.Default);
         }
 
         private static string DownloadString(string address, WebProxy proxy, string userAgent, int timeout)

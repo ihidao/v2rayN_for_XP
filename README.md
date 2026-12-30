@@ -14,7 +14,7 @@ A Windows XP-compatible adaptation of [2dust/v2rayN](https://github.com/2dust/v2
 - v2ray-core、xray-core for XP [https://github.com/ihidao/v2ray-core_xray-core_for_XP](https://github.com/ihidao/v2ray-core_xray-core_for_XP)
 - route rules [https://github.com/Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat)
 
-### XP compatibility notes
-- Windows XP's built-in Schannel does not provide the TLS 1.2 support available on newer Windows versions. HTTPS access to services that require TLS 1.2 may fail unless a separate TLS-capable proxy/provider is used.
+### The subscription feature is available
+ ![MainUI2](./screenshots/v2rayN_5.39.png)
 
 

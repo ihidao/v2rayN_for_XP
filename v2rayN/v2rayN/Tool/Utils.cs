@@ -595,7 +595,7 @@ namespace v2rayN
             try
             {
                 //clear
-                if (!RegReadValue(autoRunRegPath, "v2rayNAutoRun", "").IsNullOrEmpty())
+                if (!StringEx.IsNullOrEmpty(RegReadValue(autoRunRegPath, "v2rayNAutoRun", "")))
                 {
                     RegWriteValue(autoRunRegPath, "v2rayNAutoRun", "");
                 }

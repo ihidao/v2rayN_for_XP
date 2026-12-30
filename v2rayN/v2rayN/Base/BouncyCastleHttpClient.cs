@@ -54,6 +54,8 @@ namespace v2rayN.Base
                     Uri next = new Uri(uri, location);
                     if (next.Scheme != Uri.UriSchemeHttp && next.Scheme != Uri.UriSchemeHttps)
                         throw new WebException("Unsupported subscription redirect scheme: " + next.Scheme);
+                    if (uri.Scheme == Uri.UriSchemeHttps && next.Scheme != Uri.UriSchemeHttps)
+                        throw new WebException("Refusing an HTTPS-to-HTTP subscription redirect.");
                     uri = next;
                     continue;
                 }

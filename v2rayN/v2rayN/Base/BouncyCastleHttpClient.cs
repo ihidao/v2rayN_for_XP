@@ -92,7 +92,7 @@ namespace v2rayN.Base
             string host = uri.Host;
             int port = uri.IsDefaultPort ? (uri.Scheme == Uri.UriSchemeHttps ? 443 : 80) : uri.Port;
             bool useTls = uri.Scheme == Uri.UriSchemeHttps;
-            TcpClient tcp = new TcpClient();
+            TcpClient tcp = null;
             TlsClientProtocol tls = null;
             Stream stream = null;
 
@@ -108,10 +108,7 @@ namespace v2rayN.Base
                     connectPort = proxyUri.Port;
                 }
 
-                IAsyncResult connect = tcp.BeginConnect(connectHost, connectPort, null, null);
-                if (!connect.AsyncWaitHandle.WaitOne(timeout))
-                    throw new TimeoutException("TCP connection timed out.");
-                tcp.EndConnect(connect);
+                tcp = ConnectTcp(connectHost, connectPort, timeout);
                 tcp.ReceiveTimeout = timeout;
                 tcp.SendTimeout = timeout;
                 stream = tcp.GetStream();
@@ -165,8 +162,74 @@ namespace v2rayN.Base
                     try { stream.Dispose(); }
                     catch { }
                 }
-                tcp.Close();
+                if (tcp != null)
+                    tcp.Close();
             }
+        }
+
+        private static TcpClient ConnectTcp(string host, int port, int timeout)
+        {
+            IPAddress literal;
+            IPAddress[] addresses;
+            if (IPAddress.TryParse(host, out literal))
+            {
+                addresses = new IPAddress[] { literal };
+            }
+            else
+            {
+                IAsyncResult dns = Dns.BeginGetHostAddresses(host, null, null);
+                try
+                {
+                    if (!dns.AsyncWaitHandle.WaitOne(timeout))
+                        throw new TimeoutException("DNS lookup timed out: " + host);
+                    addresses = Dns.EndGetHostAddresses(dns);
+                }
+                finally
+                {
+                    dns.AsyncWaitHandle.Close();
+                }
+            }
+
+            // Prefer IPv4 for legacy Windows installations, but retain IPv6 support.
+            List<IPAddress> ordered = new List<IPAddress>();
+            foreach (IPAddress address in addresses)
+                if (address.AddressFamily == AddressFamily.InterNetwork)
+                    ordered.Add(address);
+            foreach (IPAddress address in addresses)
+                if (address.AddressFamily != AddressFamily.InterNetwork)
+                    ordered.Add(address);
+
+            Exception lastError = null;
+            foreach (IPAddress address in ordered)
+            {
+                TcpClient candidate = null;
+                try
+                {
+                    candidate = new TcpClient(address.AddressFamily);
+                    IAsyncResult connect = candidate.BeginConnect(address, port, null, null);
+                    try
+                    {
+                        if (!connect.AsyncWaitHandle.WaitOne(timeout))
+                            throw new TimeoutException("TCP connection timed out: " + address);
+                        candidate.EndConnect(connect);
+                    }
+                    finally
+                    {
+                        connect.AsyncWaitHandle.Close();
+                    }
+                    return candidate;
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                    if (candidate != null)
+                        candidate.Close();
+                }
+            }
+
+            if (lastError != null)
+                throw new WebException("Unable to connect to " + host + ":" + port, lastError);
+            throw new WebException("DNS returned no usable addresses for " + host);
         }
 
         private static void EstablishConnectTunnel(Stream stream, WebProxy proxy, Uri proxyUri, string host, int port)
